@@ -1,0 +1,169 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  walletAddress String? @unique
+  firstName   String?
+  lastName    String?
+  isAnonymous Boolean  @default(false)
+  role        UserRole @default(DONOR)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  donations   Donation[]
+  ngoProfile  NGO?
+  
+  @@map("users")
+}
+
+model NGO {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  name            String
+  description     String
+  category        String
+  registrationNo  String    @unique
+  contactEmail    String
+  contactPhone    String?
+  website         String?
+  walletAddress   String    @unique
+  isVerified      Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  score           Float     @default(0)
+  totalReceived   Decimal   @default(0)
+  projectsCount   Int       @default(0)
+  lastAuditDate   DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  user            User      @relation(fields: [userId], references: [id])
+  donations       Donation[]
+  projects        Project[]
+  auditReports    AuditReport[]
+  scoringMetrics  ScoringMetric[]
+  
+  @@map("ngos")
+}
+
+model Donation {
+  id              String        @id @default(cuid())
+  donorId         String
+  ngoId           String
+  projectId       String?
+  amount          Decimal
+  currency        String        @default("ETH")
+  txHash          String        @unique
+  blockNumber     Int?
+  status          DonationStatus @default(PENDING)
+  isAnonymous     Boolean       @default(false)
+  message         String?
+  tokenUri        String?       // NFT proof URI
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  // Relations
+  donor           User          @relation(fields: [donorId], references: [id])
+  ngo             NGO           @relation(fields: [ngoId], references: [id])
+  project         Project?      @relation(fields: [projectId], references: [id])
+  trackingEvents  TrackingEvent[]
+  
+  @@map("donations")
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  ngoId       String
+  title       String
+  description String
+  targetAmount Decimal
+  currentAmount Decimal @default(0)
+  category    String
+  status      ProjectStatus @default(ACTIVE)
+  startDate   DateTime
+  endDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  ngo         NGO        @relation(fields: [ngoId], references: [id])
+  donations   Donation[]
+  
+  @@map("projects")
+}
+
+model TrackingEvent {
+  id          String   @id @default(cuid())
+  donationId  String
+  eventType   String   // DONATION_RECEIVED, FUNDS_ALLOCATED, REPORT_SUBMITTED, etc.
+  description String
+  amount      Decimal?
+  txHash      String?
+  timestamp   DateTime @default(now())
+  
+  // Relations
+  donation    Donation @relation(fields: [donationId], references: [id])
+  
+  @@map("tracking_events")
+}
+
+model AuditReport {
+  id          String   @id @default(cuid())
+  ngoId       String
+  reportType  String   // FINANCIAL, IMPACT, COMPLIANCE
+  reportUrl   String   // IPFS hash or secure URL
+  submittedAt DateTime @default(now())
+  isVerified  Boolean  @default(false)
+  verifiedBy  String?
+  verifiedAt  DateTime?
+  
+  // Relations
+  ngo         NGO      @relation(fields: [ngoId], references: [id])
+  
+  @@map("audit_reports")
+}
+
+model ScoringMetric {
+  id              String   @id @default(cuid())
+  ngoId           String
+  metricType      String   // FUND_UTILIZATION, REPORT_COMPLIANCE, PROJECT_OUTCOMES, DONOR_FEEDBACK
+  score           Float
+  maxScore        Float
+  calculatedAt    DateTime @default(now())
+  
+  // Relations
+  ngo             NGO      @relation(fields: [ngoId], references: [id])
+  
+  @@map("scoring_metrics")
+}
+
+enum UserRole {
+  DONOR
+  NGO
+  ADMIN
+}
+
+enum DonationStatus {
+  PENDING
+  CONFIRMED
+  ALLOCATED
+  COMPLETED
+  FAILED
+}
+
+enum ProjectStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
